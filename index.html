@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Hyakkano Awards 2026</title>
+<style>
+:root{--gold:#f1dca4;--gold2:#bb904c;--muted:#b9a8cf;--card:#1d1130}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;color:#fff;font-family:system-ui,sans-serif;background:radial-gradient(circle at top,#3a1d5c,#120a1c 60%)}
+#app{max-width:640px;margin:0 auto;padding:16px 16px 90px}
+h1,h2{color:var(--gold);margin:.4em 0}.hint{color:var(--muted);font-size:13px;line-height:1.6;white-space:pre-wrap}
+.card{background:var(--card);border:1px solid #4a2d72;border-radius:16px;padding:14px;margin:12px 0}
+.banner{width:100%;max-height:220px;object-fit:cover;border-radius:16px;border:1px solid var(--gold2)}
+.btn{border:1px solid var(--gold2);background:linear-gradient(135deg,#f1dca4,#bb904c);color:#21152b;padding:11px 17px;border-radius:999px;font-weight:800;cursor:pointer;margin:4px 4px 4px 0}
+.btn.alt{background:transparent;color:var(--gold)}.btn:disabled{opacity:.5}
+.row{display:flex;align-items:center;gap:10px;padding:8px;border-bottom:1px solid #3a2358}
+.no{width:26px;text-align:center;font-weight:800;color:var(--gold)}.row img,.ph{width:44px;height:44px;border-radius:50%;object-fit:cover;background:#3a2358;flex:none}
+.nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nm small{color:var(--muted);display:block}
+.mv{background:#2b1a45;color:var(--gold);border:1px solid #5a3a8a;border-radius:8px;width:38px;height:38px;font-size:16px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#120a1ccc;padding:10px;text-align:center;backdrop-filter:blur(6px)}
+input,textarea{width:100%;background:#120a1c;color:#fff;border:1px solid #5a3a8a;border-radius:10px;padding:10px;margin:4px 0}
+.err{color:#ffb3c6}a{color:var(--gold)}table{width:100%;font-size:14px}td{padding:3px 0}
+</style></head><body><div id="app">Memuat…</div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc,collection,getDocs,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* ====== ISI BAGIAN INI (lihat SETUP.md) ====== */
+const FB={apiKey:"AIzaSyC_QqnZOfb29Af5ecnvsp-vjQVIjf0_mpw",authDomain:"best-hyakkano-editor.firebaseapp.com",projectId:"best-hyakkano-editor",appId:"1:561208837906:web:c6a74dbcac5eccb29c95cb"};
+const ADMIN="rinasulistiana2810@gmail.com";
+/* ============================================== */
+
+const INFO=`An unofficial, fun community award made just for entertainment. This is not an official event.
+
+Nominees are picked based on performance, consistency, and contribution to the Hyakkano community in 2026. Judging is subjective, so this is not an absolute measure of anyone's work. Everyone who didn't make the list is still awesome! 💜
+
+How voting works:
+• Log in with Google.
+• In each category, rank all nominees from your favorite (1st) to your least favorite (last).
+• 1st place gets 4 points, 2nd gets 3, 3rd gets 2, 4th gets 1.5, then 0.1 less for each place after that.
+• One account can submit only once, and your choices are locked after submitting.`;
+const CATS={0:"Best Hyakkano Editor 2026",1:"Rising Star Editor 2026",2:"Most Creative Hyakkano Editor",3:"Best New Editor",5:"Best Hyakkano Content Creator",6:"Best Hyakkano Fan Artist",7:"Best Hyakkano Animation Artist 2026",14:"Best Hyakkano LARPer"};
+const db=getFirestore(initializeApp(FB)),auth=getAuth();
+const $=s=>document.querySelector(s),app=$("#app");
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const url=u=>/^(https?:|data:image\/)/.test(u||"")?esc(u):"";
+const pts=r=>r<3?4-r:Math.max(0,Math.round((1.5-(r-3)*.1)*10)/10);
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+let user=null,admin=false,cfg={},cats=[],order={},step=-1,done=false,msg="",busy=false,view="";
+
+async function load(){
+ cfg=(await getDoc(doc(db,"site","config"))).data()||{};
+ cats=(await getDocs(collection(db,"categories"))).docs.map(d=>d.data()).sort((a,b)=>a.i-b.i);
+ if(user){done=(await getDoc(doc(db,"votes",user.uid))).exists();
+  let d={};try{d=JSON.parse(localStorage.getItem("hk_"+user.uid)||"{}")}catch(e){}
+  cats.forEach(c=>{const ids=c.nominees.map(n=>n.id),o=(d[c.i]||[]).filter(x=>ids.includes(x));order[c.i]=[...o,...shuffle(ids.filter(x=>!o.includes(x)))]});}
+}
+const keep=()=>{try{localStorage.setItem("hk_"+user.uid,JSON.stringify(order))}catch(e){}};
+const nom=(c,id)=>c.nominees.find(n=>n.id===id)||{};
+const av=n=>n.img?`<img src="${url(n.img)}" alt="">`:`<div class="ph"></div>`;
+const row=(c,id,r,mv)=>{const n=nom(c,id);return `<div class="row"><div class="no">${r+1}</div>${av(n)}<div class="nm">${esc(n.displayName||n.username)}<small>@${esc(n.username)}${url(n.link)?` · <a href="${url(n.link)}" target="_blank" rel="noopener">TikTok</a>`:""}</small></div>${mv?`<button class="mv" data-a="up" data-r="${r}">▲</button><button class="mv" data-a="dn" data-r="${r}">▼</button>`:`<small>${pts(r)} poin</small>`}</div>`};
+
+function render(){
+ let h="";
+ if(view==="admin"&&admin)h=adminView();
+ else if(step<0)h=home();
+ else if(step<cats.length){const c=cats[step];
+  h=`<p class="hint">Kategori ${step+1} dari ${cats.length}</p><h2>${esc(c.name)}</h2><p class="hint">Urutkan dari favoritmu (1) sampai terakhir. Peringkat 1 = 4 poin, 2 = 3 poin, 3 = 2 poin, 4 = 1,5 poin, lalu turun 0,1 tiap peringkat.</p><div class="card">${order[c.i].map((id,r)=>row(c,id,r,1)).join("")}</div>
+  <div class="bar"><button class="btn alt" data-a="back">Kembali</button><button class="btn" data-a="next">${step==cats.length-1?"Lihat ringkasan":"Lanjut"}</button></div>`}
+ else h=`<h2>Ringkasan pilihanmu</h2><p class="hint">Setelah dikirim, pilihan terkunci dan tidak bisa diubah.</p>${cats.map(c=>`<div class="card"><b>${esc(c.name)}</b>${order[c.i].map((id,r)=>row(c,id,r,0)).join("")}</div>`).join("")}<p class="err">${esc(msg)}</p><div class="bar"><button class="btn alt" data-a="back">Kembali</button><button class="btn" data-a="submit" ${busy?"disabled":""}>${busy?"Mengirim…":"Kirim suara"}</button></div>`;
+ app.innerHTML=h;
+}
+function home(){
+ const b=url(cfg.banner);
+ let a;
+ if(!user)a=`<button class="btn" data-a="login">Login dengan Google</button><p class="hint">Buka link ini di Chrome/Safari, bukan browser dalam aplikasi (TikTok/IG/WhatsApp), supaya login Google bisa jalan.</p>`;
+ else if(done)a=`<div class="card"><h2>Terima kasih! 💜</h2>Suaramu sudah terkirim dan tidak bisa diubah.</div>`;
+ else if(!cfg.votingOpen)a=`<div class="card">Voting belum dibuka atau sudah ditutup.</div>`;
+ else if(!cats.length)a=`<div class="card">Nominasi belum tersedia.</div>`;
+ else a=`<button class="btn" data-a="start">Mulai voting (${cats.length} kategori)</button>`;
+ return `${b?`<img class="banner" src="${b}" alt="">`:""}<h1>THE HYAKKANO AWARDS 2026</h1><p class="hint">${esc(INFO)}</p>${cfg.info?`<p class="hint">${esc(cfg.info)}</p>`:""}${a}${user?`<p class="hint">Login: ${esc(user.email)} · <a href="#" data-a="logout">Keluar</a></p>`:""}${admin?`<button class="btn alt" data-a="admin">Panel admin</button>`:""}<p class="err">${esc(msg)}</p>`;
+}
+function adminView(){return `<h2>Panel admin</h2><div class="card"><b>Pengaturan</b><input id="ban" placeholder="URL foto banner (https://…)" value="${esc(cfg.banner||"")}"><textarea id="inf" rows="5" placeholder="Info award">${esc(cfg.info||"")}</textarea><label><input type="checkbox" id="open" ${cfg.votingOpen?"checked":""} style="width:auto"> Voting dibuka</label><br><button class="btn" data-a="cfg">Simpan</button></div>
+<div class="card"><b>Import nominasi</b><p class="hint">Pilih file backup JSON dari versi lama. Foto otomatis dikecilkan. Hanya 8 kategori aktif yang diimport dan menggantikan data nominasi online.</p><input type="file" id="f" accept=".json"></div>
+<div class="card"><b>Hasil voting</b><br><button class="btn" data-a="res">Hitung hasil</button><div id="res"></div></div><p class="err">${esc(msg)}</p><button class="btn alt" data-a="home">Kembali</button>`}
+
+const shrink=s=>new Promise(r=>{if(!s||!s.startsWith("data:"))return r("");const im=new Image();im.onload=()=>{const k=Math.min(1,160/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*k;c.height=im.height*k;c.getContext("2d").drawImage(im,0,0,c.width,c.height);r(c.toDataURL("image/jpeg",.72))};im.onerror=()=>r("");im.src=s});
+async function importFile(file){
+ msg="Mengimport…";render();
+ try{const d=JSON.parse(await file.text()),by={};
+  for(const n of d.nominees||[]){if(!(n.categoryIndex in CATS))continue;
+   (by[n.categoryIndex]??=[]).push({id:n.id,username:n.username||"",displayName:n.displayName||"",img:(await shrink(n.ppData))||n.pp||"",link:n.profileLink||""})}
+  for(const i in by)await setDoc(doc(db,"categories","c"+i),{i:+i,name:CATS[i],nominees:by[i]});
+  msg="Import selesai: "+Object.values(by).flat().length+" nominasi.";await load();
+ }catch(e){msg="Import gagal: "+e.message}
+ render();
+}
+async function results(){
+ const s=await getDocs(collection(db,"votes")),T={};let n=0;
+ s.forEach(d=>{n++;const b=d.data().ballots||{};for(const i in b)b[i].forEach((id,r)=>{T[i]??={};T[i][id]=(T[i][id]||0)+pts(r)})});
+ $("#res").innerHTML=`<p class="hint">Jumlah pemilih: ${n}</p>`+cats.map(c=>`<b>${esc(c.name)}</b><table>${c.nominees.map(x=>[x,T[c.i]?.[x.id]||0]).sort((a,b)=>b[1]-a[1]).map(([x,p],k)=>`<tr><td>${k+1}. ${esc(x.displayName||x.username)}</td><td align="right">${Math.round(p*10)/10}</td></tr>`).join("")}</table>`).join("");
+}
+async function submit(){
+ busy=true;msg="";render();
+ try{const ballots={};cats.forEach(c=>ballots[c.i]=order[c.i]);
+  await setDoc(doc(db,"votes",user.uid),{name:user.displayName||"",email:user.email,ballots,at:serverTimestamp()});
+  done=true;step=-1;try{localStorage.removeItem("hk_"+user.uid)}catch(e){}
+ }catch(e){msg=e.code==="permission-denied"?"Gagal: kamu sudah vote, atau voting sedang ditutup.":"Gagal mengirim, coba lagi: "+e.message}
+ busy=false;render();
+}
+document.addEventListener("click",async e=>{
+ const b=e.target.closest("[data-a]");if(!b)return;e.preventDefault();const a=b.dataset.a,r=+b.dataset.r;msg="";
+ if(a==="login"){try{await signInWithPopup(auth,new GoogleAuthProvider())}catch(x){msg="Login gagal: "+x.message;render()}return}
+ if(a==="logout"){await signOut(auth);return}
+ if(a==="up"||a==="dn"){const c=cats[step],o=order[c.i],t=a==="up"?r-1:r+1;if(t<0||t>=o.length)return;[o[r],o[t]]=[o[t],o[r]];keep()}
+ if(a==="start")step=0;if(a==="next")step++;if(a==="back")step--;
+ if(a==="submit")return submit();
+ if(a==="admin")view="admin";if(a==="home")view="";
+ if(a==="cfg"){try{cfg={...cfg,banner:$("#ban").value.trim(),info:$("#inf").value,votingOpen:$("#open").checked};await setDoc(doc(db,"site","config"),cfg);msg="Tersimpan."}catch(x){msg="Gagal: "+x.message}}
+ render();
+ if(a==="res")results();
+ scrollTo(0,0);
+});
+document.addEventListener("change",e=>{if(e.target.id==="f"&&e.target.files[0])importFile(e.target.files[0])});
+onAuthStateChanged(auth,async u=>{user=u;admin=!!u&&u.email===ADMIN&&u.emailVerified;step=-1;view="";
+ try{await load()}catch(e){msg="Gagal memuat data: "+e.message}render()});
+</script></body></html>
